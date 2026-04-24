@@ -1,0 +1,1669 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Frappe Météo — Lettres tombantes</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Fredoka+One&family=Baloo+2:wght@700&family=Press+Start+2P&family=Nunito:wght@800&family=Righteous&display=swap');
+
+:root {
+  --bg: #050810;
+  --accent: #00d4ff;
+  --accent2: #ff6b35;
+  --accent3: #7fff6b;
+  --danger: #ff3366;
+  --text: #c8e0ff;
+  --dim: #2a4060;
+  --fly-color: #7fff6b;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  font-family: 'Share Tech Mono', monospace;
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  overflow: hidden;
+  user-select: none;
+}
+
+#stars { position:fixed; inset:0; pointer-events:none; z-index:0; }
+
+#game-area {
+  position: relative;
+  width: 100%;
+  height: calc(100vh - 90px);
+  overflow: hidden;
+  background: linear-gradient(180deg, #050810 0%, #070d1a 70%, #0a1628 100%);
+  z-index: 1;
+}
+#game-area::before {
+  content:''; position:absolute; inset:0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.07) 2px, rgba(0,0,0,0.07) 4px);
+  pointer-events:none; z-index:100;
+}
+
+#ground {
+  position:absolute; bottom:0; left:0; right:0; height:3px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  box-shadow: 0 0 20px var(--accent), 0 0 40px rgba(0,212,255,0.3);
+  z-index:10;
+}
+#impact-zone {
+  position:absolute; bottom:3px; left:0; right:0; height:70px;
+  background: linear-gradient(0deg, rgba(255,51,102,0.07), transparent);
+  pointer-events:none; z-index:9;
+}
+
+.falling-item {
+  position: absolute;
+  font-family: 'Orbitron', monospace;
+  font-weight: 700;
+  color: var(--accent);
+  text-shadow: 0 0 10px var(--accent), 0 0 30px rgba(0,212,255,0.4);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  padding: 6px 16px;
+  border: 1px solid rgba(0,212,255,0.2);
+  border-radius: 4px;
+  background: rgba(0,20,40,0.55);
+  backdrop-filter: blur(2px);
+}
+
+.falling-item .typed-ok   { color: var(--accent3); text-shadow: 0 0 8px var(--accent3); }
+.falling-item .typed-bad  { color: var(--danger);  text-shadow: 0 0 8px var(--danger); }
+.falling-item .cursor-char { position: relative; }
+.falling-item .cursor-char::before {
+  content:''; position:absolute; left:-1px; top:10%; height:80%; width:2px;
+  background: var(--accent);
+  animation: blink 0.9s step-end infinite;
+  border-radius:1px;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+.falling-item .trail {
+  position:absolute; top:0; left:50%;
+  transform:translateX(-50%);
+  width:1px;
+  background:linear-gradient(0deg, transparent, rgba(0,212,255,0.12));
+  pointer-events:none;
+}
+
+.falling-item.fly {
+  animation: flyAway 0.55s ease-in forwards !important;
+  color: var(--fly-color);
+  text-shadow: 0 0 20px var(--fly-color), 0 0 60px rgba(127,255,107,0.5);
+  border-color: var(--fly-color);
+}
+@keyframes flyAway {
+  0%   { transform: scale(1.2) translateY(0); opacity:1; }
+  25%  { transform: scale(1.5) translateY(-15px); opacity:1; }
+  100% { transform: scale(0.1) translateY(-250px) rotate(540deg); opacity:0; }
+}
+
+.falling-item.crash {
+  animation: crashDown 0.4s ease-out forwards !important;
+  color: var(--danger); border-color: var(--danger);
+  text-shadow: 0 0 20px var(--danger);
+}
+@keyframes crashDown {
+  0%   { transform: scale(1); }
+  20%  { transform: scale(1.3) translateY(4px); }
+  100% { transform: scale(0) translateY(12px); opacity:0; }
+}
+
+.particle { position:absolute; width:4px; height:4px; border-radius:50%; background:var(--danger); pointer-events:none; z-index:30; }
+.sparkle  { position:absolute; width:6px; height:6px; border-radius:50%; background:var(--fly-color); pointer-events:none; z-index:30; box-shadow:0 0 6px var(--fly-color); }
+
+/* HUD */
+#hud {
+  position:relative; height:90px;
+  display:flex; align-items:center;
+  padding:0 1.5rem; gap:1.8rem;
+  background:linear-gradient(0deg,#040608,#070d1a);
+  border-top:1px solid var(--dim);
+  z-index:50; flex-wrap:wrap; overflow:hidden;
+}
+.hud-item { display:flex; flex-direction:column; gap:3px; flex-shrink:0; }
+.hud-label { font-size:0.52rem; color:var(--dim); letter-spacing:0.15em; text-transform:uppercase; }
+.hud-val { font-family:'Orbitron',monospace; font-size:1rem; color:var(--accent); }
+.hud-val.danger { color:var(--danger); }
+.hud-val.good   { color:var(--accent3); }
+
+#lives-display { display:flex; gap:6px; align-items:center; }
+.life { width:9px; height:9px; border-radius:50%; background:var(--accent); box-shadow:0 0 8px var(--accent); transition:all 0.3s; }
+.life.lost { background:var(--dim); box-shadow:none; }
+
+#lvl-bar-wrap { flex:1; min-width:120px; max-width:200px; }
+#lvl-bar-track { height:6px; background:var(--dim); border-radius:3px; overflow:hidden; margin-top:4px; }
+#lvl-bar-fill  { height:100%; background:linear-gradient(90deg,var(--accent3),var(--accent2)); border-radius:3px; width:0%; transition:width 0.4s ease; }
+
+#combo-display { font-family:'Orbitron',monospace; font-size:0.7rem; color:var(--accent2); opacity:0; transition:opacity 0.3s; }
+#combo-display.show { opacity:1; }
+
+#input-capture { position:fixed; opacity:0; pointer-events:none; width:1px; height:1px; }
+
+.score-pop { position:absolute; font-family:'Orbitron',monospace; font-size:0.95rem; font-weight:700; color:var(--accent3); pointer-events:none; z-index:40; animation:scorePop 0.9s ease-out forwards; }
+.score-pop.miss { color:var(--danger); font-size:0.8rem; }
+@keyframes scorePop { 0%{opacity:1;transform:translateY(0) scale(1)} 100%{opacity:0;transform:translateY(-70px) scale(1.2)} }
+
+#wrong-flash { position:fixed; inset:0; background:rgba(255,51,102,0.09); pointer-events:none; z-index:150; opacity:0; transition:opacity 0.1s; }
+#wrong-flash.show { opacity:1; }
+
+#levelup-msg { position:fixed; top:28%; left:50%; transform:translateX(-50%); font-family:'Orbitron',monospace; font-size:1.4rem; font-weight:900; color:var(--accent2); text-shadow:0 0 30px var(--accent2); pointer-events:none; z-index:160; opacity:0; letter-spacing:0.1em; white-space:nowrap; text-align:center; }
+#levelup-msg.show { animation:lvlAnim 2.2s ease-out forwards; }
+@keyframes lvlAnim { 0%{opacity:0;transform:translateX(-50%) scale(0.7)} 15%{opacity:1;transform:translateX(-50%) scale(1.1)} 80%{opacity:1;transform:translateX(-50%) scale(1)} 100%{opacity:0;transform:translateX(-50%) scale(1.05)} }
+
+/* SCREENS */
+.screen { display:none; position:fixed; inset:0; background:rgba(5,8,16,0.97); z-index:200; align-items:center; justify-content:center; flex-direction:column; gap:1.4rem; text-align:center; padding:2rem; }
+.screen.show { display:flex; }
+.screen h1 { font-family:'Orbitron',monospace; font-size:2.6rem; font-weight:900; color:var(--accent); text-shadow:0 0 30px var(--accent); letter-spacing:0.08em; line-height:1.1; }
+.screen h1.danger { color:var(--danger); text-shadow:0 0 30px var(--danger); }
+.screen h1.success { color:var(--accent3); text-shadow:0 0 30px var(--accent3); }
+.screen .sub { font-size:0.75rem; color:var(--dim); letter-spacing:0.15em; text-transform:uppercase; }
+.screen .desc { font-size:0.76rem; color:#3a6080; max-width:360px; line-height:1.9; }
+.screen .big-stat { font-family:'Orbitron',monospace; font-size:1.05rem; color:var(--text); }
+.screen .big-stat span { color:var(--accent); font-size:1.7rem; }
+
+.info-box { display:flex; flex-direction:column; gap:0.4rem; background:rgba(0,20,40,0.6); border:1px solid var(--dim); padding:1.1rem 1.8rem; border-radius:4px; min-width:260px; text-align:left; }
+.info-row { display:flex; justify-content:space-between; gap:2rem; font-size:0.76rem; }
+.info-row span:first-child { color:var(--dim); }
+.info-row span:last-child { color:var(--accent); font-family:'Orbitron',monospace; font-size:0.8rem; }
+.info-row span.ok  { color:var(--accent3); }
+.info-row span.bad { color:var(--danger); }
+
+.level-grid { display:grid; grid-template-columns:1fr 1fr; gap:0.4rem 1.5rem; font-size:0.72rem; text-align:left; max-width:380px; }
+.level-grid .lhd { color:var(--accent2); font-family:'Orbitron',monospace; font-size:0.65rem; letter-spacing:0.08em; }
+.level-grid .ltxt { color:var(--text); }
+
+.btn { font-family:'Orbitron',monospace; font-size:0.74rem; padding:0.7rem 1.8rem; border:1px solid var(--accent); background:transparent; color:var(--accent); cursor:pointer; letter-spacing:0.1em; border-radius:2px; transition:all 0.2s; text-transform:uppercase; }
+.btn:hover { background:var(--accent); color:var(--bg); box-shadow:0 0 20px var(--accent); }
+.btn.sec { border-color:var(--dim); color:var(--dim); }
+.btn.sec:hover { background:var(--dim); color:var(--bg); box-shadow:none; }
+.btn-row { display:flex; gap:0.8rem; flex-wrap:wrap; justify-content:center; }
+
+/* CHRONO MODE */
+#chrono-display {
+  font-family:'Orbitron',monospace; font-size:1.4rem; font-weight:900;
+  color:var(--accent); text-shadow:0 0 20px var(--accent);
+  position:fixed; top:8px; left:50%; transform:translateX(-50%);
+  z-index:160; pointer-events:none; letter-spacing:0.1em; display:none;
+}
+#chrono-display.show { display:block; }
+#chrono-display.urgent { color:var(--danger); text-shadow:0 0 20px var(--danger); animation:pulse-chrono 0.5s ease-in-out infinite; }
+@keyframes pulse-chrono { 0%,100%{transform:translateX(-50%) scale(1)} 50%{transform:translateX(-50%) scale(1.08)} }
+
+/* MUSIC BUTTON */
+#music-btn {
+  position:fixed; bottom:96px; right:14px;
+  font-size:1rem; width:32px; height:32px;
+  border:1px solid var(--dim); border-radius:50%;
+  background:rgba(0,20,40,0.8); color:var(--dim);
+  cursor:pointer; z-index:160; display:flex; align-items:center; justify-content:center;
+  transition:all 0.2s;
+}
+#music-btn:hover { border-color:var(--accent); color:var(--accent); }
+#music-btn.on { border-color:var(--accent3); color:var(--accent3); box-shadow:0 0 8px rgba(127,255,107,0.3); }
+
+/* HIGHSCORES */
+#screen-highscores .hs-table { display:flex; flex-direction:column; gap:0.35rem; min-width:300px; max-width:440px; width:90%; }
+.hs-row { display:flex; align-items:center; gap:0.8rem; padding:0.5rem 1rem; border-radius:3px; background:rgba(0,20,40,0.5); border:1px solid var(--dim); font-size:0.76rem; }
+.hs-row.gold   { border-color:#ffd700; background:rgba(40,30,0,0.5); }
+.hs-row.silver { border-color:#b0b0b0; }
+.hs-row.bronze { border-color:#cd7f32; }
+.hs-rank { font-family:'Orbitron',monospace; font-size:0.62rem; color:var(--dim); width:18px; flex-shrink:0; }
+.hs-mode { font-size:0.6rem; color:var(--dim); flex:1; }
+.hs-score { font-family:'Orbitron',monospace; color:var(--accent); flex-shrink:0; }
+.hs-date  { font-size:0.58rem; color:var(--dim); flex-shrink:0; }
+.hs-empty { color:var(--dim); font-size:0.75rem; padding:1rem; text-align:center; }
+
+/* BOOST RIPPLE (joueur souris) */
+.boost-ripple {
+  position:absolute; border-radius:50%;
+  width:60px; height:60px;
+  border:2px solid var(--accent2);
+  pointer-events:none; z-index:50;
+  animation: rippleOut 0.5s ease-out forwards;
+  transform:translate(-50%,-50%);
+}
+@keyframes rippleOut {
+  0%   { opacity:1; transform:translate(-50%,-50%) scale(0.3); }
+  100% { opacity:0; transform:translate(-50%,-50%) scale(2.2); }
+}
+
+/* BOOST indicator on letter */
+.falling-item.boosted {
+  border-color: var(--accent2) !important;
+  box-shadow: 0 0 16px rgba(255,107,53,0.5);
+}
+
+/* P2 cursor trail */
+#p2-cursor {
+  position:fixed; width:20px; height:20px;
+  border:2px solid var(--accent2);
+  border-radius:50%;
+  pointer-events:none; z-index:300;
+  transform:translate(-50%,-50%);
+  transition:left 0.04s,top 0.04s;
+  box-shadow:0 0 10px var(--accent2);
+  display:none;
+}
+#p2-cursor::after {
+  content:'🖱'; position:absolute;
+  top:-18px; left:12px;
+  font-size:0.6rem; color:var(--accent2);
+  white-space:nowrap; font-family:'Share Tech Mono',monospace;
+}
+
+/* P2 SCORE in HUD */
+#hud-p2-score-wrap { display:none; }
+
+/* BOOST charges */
+#boost-charges { display:flex; gap:4px; align-items:center; }
+.boost-dot { width:8px; height:8px; border-radius:50%; background:var(--accent2); box-shadow:0 0 6px var(--accent2); transition:all 0.3s; }
+.boost-dot.used { background:var(--dim); box-shadow:none; }
+
+/* MODE SELECTOR in start screen */
+.mode-card {
+  display:flex; flex-direction:column; align-items:center; gap:0.4rem;
+  padding:0.9rem 1.4rem; border:1px solid var(--dim);
+  border-radius:4px; background:rgba(0,20,40,0.4);
+  cursor:pointer; transition:all 0.2s; min-width:130px;
+}
+.mode-card:hover { border-color:var(--accent3); }
+.mode-card.active { border-color:var(--accent3); background:rgba(0,40,20,0.5); box-shadow:0 0 14px rgba(127,255,107,0.15); }
+.mode-card .mc-icon { font-size:1.8rem; }
+.mode-card .mc-label { font-family:'Orbitron',monospace; font-size:0.65rem; letter-spacing:0.1em; color:var(--accent3); }
+.mode-card .mc-desc { font-size:0.58rem; color:var(--dim); text-align:center; line-height:1.5; }
+
+.font-card {
+  display:flex; flex-direction:column; align-items:center; gap:0.4rem;
+  padding:0.7rem 1rem; border:1px solid var(--dim);
+  border-radius:4px; background:rgba(0,20,40,0.4);
+  cursor:pointer; transition:all 0.2s; min-width:90px;
+}
+.font-card:hover { border-color:var(--accent2); background:rgba(0,40,70,0.5); }
+.font-card.active { border-color:var(--accent2); background:rgba(40,20,0,0.5); box-shadow:0 0 14px rgba(255,107,53,0.2); }
+.font-card .fc-preview { font-size:1.5rem; font-weight:700; color:var(--accent); line-height:1; }
+.font-card.active .fc-preview { color:var(--accent2); }
+.font-card .fc-name { font-size:0.52rem; color:var(--dim); letter-spacing:0.1em; text-transform:uppercase; text-align:center; }
+.speed-card {
+  display:flex; flex-direction:column; align-items:center; gap:0.3rem;
+  padding:0.9rem 1.2rem; border:1px solid var(--dim);
+  border-radius:4px; background:rgba(0,20,40,0.4);
+  cursor:pointer; transition:all 0.2s; min-width:110px;
+}
+.speed-card:hover { border-color:var(--accent); background:rgba(0,40,70,0.5); }
+.speed-card.active { border-color:var(--accent); background:rgba(0,50,80,0.6); box-shadow:0 0 14px rgba(0,212,255,0.2); }
+.speed-card .sc-icon { font-size:1.6rem; }
+.speed-card .sc-label { font-family:'Orbitron',monospace; font-size:0.65rem; letter-spacing:0.1em; color:var(--accent); }
+.speed-card.active .sc-label { color:var(--accent3); }
+.speed-card .sc-desc { font-size:0.58rem; color:var(--dim); text-align:center; line-height:1.5; }
+</style>
+</head>
+<body>
+
+<div id="p2-cursor"></div>
+<div id="chrono-display">60</div>
+<button id="music-btn" onclick="toggleMusic()" title="Musique">🔇</button>
+
+<canvas id="stars"></canvas>
+
+<div id="game-area">
+  <div id="ground"></div>
+  <div id="impact-zone"></div>
+</div>
+
+<div id="hud">
+  <div class="hud-item">
+    <div class="hud-label">Niveau</div>
+    <div class="hud-val" id="hud-level">1</div>
+  </div>
+  <div class="hud-item">
+    <div class="hud-label">Score</div>
+    <div class="hud-val" id="hud-score">0</div>
+  </div>
+  <div class="hud-item">
+    <div class="hud-label">Vies</div>
+    <div id="lives-display"></div>
+  </div>
+  <div id="lvl-bar-wrap">
+    <div class="hud-label">Validés — <span id="hud-progress-txt">0 / 0</span></div>
+    <div id="lvl-bar-track"><div id="lvl-bar-fill"></div></div>
+  </div>
+  <div class="hud-item">
+    <div class="hud-label">Tombées</div>
+    <div class="hud-val" id="hud-spawned">0 / 0</div>
+  </div>
+  <div class="hud-item">
+    <div class="hud-label">Précision</div>
+    <div class="hud-val" id="hud-acc">—%</div>
+  </div>
+  <div id="combo-display">COMBO ×0</div>
+  <div id="hud-p2-score-wrap" class="hud-item">
+    <div class="hud-label" style="color:var(--accent2)">🖱 Boosts J2</div>
+    <div id="boost-charges"></div>
+  </div>
+  <div id="hud-p2-wrap" class="hud-item" style="display:none">
+    <div class="hud-label" style="color:var(--accent2)">Score J2</div>
+    <div class="hud-val" id="hud-p2-score" style="color:var(--accent2)">0</div>
+  </div>
+  <div style="flex:1"></div>
+  <button class="btn sec" style="font-size:0.62rem;padding:0.4rem 1rem;" onclick="returnToMenu()">⬡ MENU</button>
+</div>
+
+<input type="text" id="input-capture" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+<div id="wrong-flash"></div>
+<div id="levelup-msg"></div>
+
+<!-- START -->
+<div class="screen show" id="screen-start">
+  <h1>FRAPPE<br>MÉTÉO</h1>
+  <div class="sub">5 niveaux progressifs · AZERTY</div>
+  <div class="desc">
+    Tapez chaque lettre ou mot avant qu'il touche le sol.<br>
+    Validez le minimum requis pour passer au niveau suivant.<br>
+    5 vies au total.
+  </div>
+
+  <!-- MODE SELECTOR -->
+  <div style="display:flex;flex-direction:column;gap:0.6rem;align-items:center">
+    <div style="font-size:0.58rem;color:var(--dim);letter-spacing:0.2em;text-transform:uppercase">Mode de jeu</div>
+    <div style="display:flex;gap:0.8rem;flex-wrap:wrap;justify-content:center">
+      <div class="mode-card active" id="mc-solo" onclick="selectMode('solo')">
+        <div class="mc-icon">⌨️</div>
+        <div class="mc-label">1 JOUEUR</div>
+        <div class="mc-desc">Frappe seul<br>au clavier</div>
+      </div>
+      <div class="mode-card" id="mc-duo" onclick="selectMode('duo')">
+        <div class="mc-icon">⌨️🖱</div>
+        <div class="mc-label">2 JOUEURS</div>
+        <div class="mc-desc">J1 tape · J2 booste<br>les lettres à la souris</div>
+      </div>
+      <div class="mode-card" id="mc-chrono" onclick="selectMode('chrono')">
+        <div class="mc-icon">⏱️</div>
+        <div class="mc-label">CHRONO</div>
+        <div class="mc-desc">60 sec · max de mots<br>score sauvegardé</div>
+      </div>
+    </div>
+    <button class="btn sec" style="font-size:0.62rem;padding:0.35rem 1rem;margin-top:0.3rem" onclick="showHighscores()">🏆 Meilleurs scores</button>
+  </div>
+
+  <!-- FONT SELECTOR -->
+  <div style="display:flex;flex-direction:column;gap:0.6rem;align-items:center">
+    <div style="font-size:0.58rem;color:var(--dim);letter-spacing:0.2em;text-transform:uppercase">Choisir la police</div>
+    <div style="display:flex;gap:0.6rem;flex-wrap:wrap;justify-content:center">
+      <div class="font-card active" id="fc-orbitron" onclick="selectFont('orbitron')">
+        <div class="fc-preview" style="font-family:'Orbitron',monospace">Aa</div>
+        <div class="fc-name">Orbitron<br>Tech</div>
+      </div>
+      <div class="font-card" id="fc-fredoka" onclick="selectFont('fredoka')">
+        <div class="fc-preview" style="font-family:'Fredoka One',cursive">Aa</div>
+        <div class="fc-name">Fredoka<br>Rond</div>
+      </div>
+      <div class="font-card" id="fc-baloo" onclick="selectFont('baloo')">
+        <div class="fc-preview" style="font-family:'Baloo 2',cursive">Aa</div>
+        <div class="fc-name">Baloo<br>Doux</div>
+      </div>
+      <div class="font-card" id="fc-pixel" onclick="selectFont('pixel')">
+        <div class="fc-preview" style="font-family:'Press Start 2P',monospace;font-size:1rem">Aa</div>
+        <div class="fc-name">Pixel<br>Rétro</div>
+      </div>
+      <div class="font-card" id="fc-nunito" onclick="selectFont('nunito')">
+        <div class="fc-preview" style="font-family:'Nunito',sans-serif">Aa</div>
+        <div class="fc-name">Nunito<br>Clair</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SPEED SELECTOR -->
+  <div style="display:flex;flex-direction:column;gap:0.6rem;align-items:center">
+    <div style="font-size:0.58rem;color:var(--dim);letter-spacing:0.2em;text-transform:uppercase">Choisir la vitesse</div>
+    <div style="display:flex;gap:0.8rem;flex-wrap:wrap;justify-content:center">
+      <div class="speed-card" id="sc-slow" onclick="selectSpeed('slow')">
+        <div class="sc-icon">🐢</div>
+        <div class="sc-label">LENT</div>
+        <div class="sc-desc">Enfant débutant<br>8–10 sec par lettre</div>
+      </div>
+      <div class="speed-card active" id="sc-normal" onclick="selectSpeed('normal')">
+        <div class="sc-icon">🚶</div>
+        <div class="sc-label">NORMAL</div>
+        <div class="sc-desc">Débutant adulte<br>5–4 sec par lettre</div>
+      </div>
+      <div class="speed-card" id="sc-fast" onclick="selectSpeed('fast')">
+        <div class="sc-icon">🏃</div>
+        <div class="sc-label">RAPIDE</div>
+        <div class="sc-desc">Entraîné<br>3–2 sec par lettre</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="level-grid">
+    <div class="lhd">Niv.1</div><div class="ltxt" id="lg1">Lettres · 20 tombent · 10 à valider</div>
+    <div class="lhd">Niv.2</div><div class="ltxt" id="lg2">Mots 2 lettres · 15 · 7 requis</div>
+    <div class="lhd">Niv.3</div><div class="ltxt" id="lg3">Mots 3 lettres · 10 · 5 requis</div>
+    <div class="lhd">Niv.4</div><div class="ltxt" id="lg4">Mots 4 lettres · 10 · 5 requis</div>
+    <div class="lhd">Niv.5</div><div class="ltxt" id="lg5">Mots 5 lettres · 10 · 5 requis</div>
+  </div>
+  <button class="btn" onclick="startGame()">DÉMARRER</button>
+</div>
+
+<!-- LEVEL PASS -->
+<div class="screen" id="screen-levelup">
+  <h1 id="lu-title">NIVEAU 1<br>VALIDÉ !</h1>
+  <div class="sub" id="lu-sub"></div>
+  <div class="info-box" id="lu-info"></div>
+  <div class="btn-row">
+    <button class="btn" onclick="advanceLevel()">NIVEAU SUIVANT →</button>
+    <button class="btn sec" onclick="startGame()">RECOMMENCER</button>
+  </div>
+</div>
+
+<!-- LEVEL FAIL -->
+<div class="screen" id="screen-levelfail">
+  <h1 class="danger">NIVEAU<br>ÉCHOUÉ</h1>
+  <div class="sub" id="lf-sub"></div>
+  <div class="info-box" id="lf-info"></div>
+  <div class="btn-row">
+    <button class="btn" onclick="retryLevel()">RÉESSAYER</button>
+    <button class="btn sec" onclick="startGame()">RECOMMENCER DU DÉBUT</button>
+  </div>
+</div>
+
+<!-- GAME OVER -->
+<div class="screen" id="screen-gameover">
+  <h1 class="danger">GAME<br>OVER</h1>
+  <div class="big-stat">Score : <span id="go-score">0</span></div>
+  <div class="big-stat">Précision : <span id="go-acc">—</span></div>
+  <div class="big-stat">Niveau atteint : <span id="go-level">1</span></div>
+  <button class="btn" onclick="startGame()">REJOUER</button>
+</div>
+
+<!-- WIN -->
+<div class="screen" id="screen-win">
+  <h1 class="success">TOUS LES<br>NIVEAUX !</h1>
+  <div class="big-stat">Score final : <span id="win-score">0</span></div>
+  <div class="big-stat">Précision : <span id="win-acc">—</span></div>
+  <button class="btn" onclick="startGame()">REJOUER</button>
+</div>
+
+<!-- CHRONO END -->
+<div class="screen" id="screen-chrono-end">
+  <h1 class="success" id="ce-title">TEMPS ÉCOULÉ !</h1>
+  <div class="big-stat">Score : <span id="ce-score">0</span></div>
+  <div class="big-stat">Validés : <span id="ce-hit">0</span></div>
+  <div class="big-stat">Précision : <span id="ce-acc">—</span></div>
+  <div class="info-box" id="ce-hs-msg" style="min-width:200px;text-align:center"></div>
+  <div class="btn-row">
+    <button class="btn" onclick="startChrono()">REJOUER CHRONO</button>
+    <button class="btn sec" onclick="returnToMenu()">MENU</button>
+  </div>
+</div>
+
+<!-- HIGHSCORES -->
+<div class="screen" id="screen-highscores">
+  <h1>MEILLEURS<br>SCORES</h1>
+  <div class="hs-table" id="hs-table"></div>
+  <div class="btn-row">
+    <button class="btn sec" onclick="hideAllScreens(); document.getElementById('screen-start').classList.add('show')">← MENU</button>
+    <button class="btn sec" style="color:var(--danger);border-color:var(--danger)" onclick="clearHighscores()">EFFACER</button>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// MUSIC — Web Audio API (offline, no files needed)
+// ============================================================
+let audioCtx = null;
+let musicOn = false;
+let musicNodes = [];
+
+function initAudio() {
+  if(audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+
+function toggleMusic() {
+  initAudio();
+  musicOn = !musicOn;
+  const btn = document.getElementById('music-btn');
+  if(musicOn) {
+    btn.textContent = '🎵';
+    btn.classList.add('on');
+    startMusic();
+  } else {
+    btn.textContent = '🔇';
+    btn.classList.remove('on');
+    stopMusic();
+  }
+}
+
+function startMusic() {
+  stopMusic();
+  if(!audioCtx || !musicOn) return;
+
+  // Ambiance douce — drones filtrés + notes longues espacées
+  // Pas de rythme, pas d'arpège : juste une atmosphère calme et spatiale
+
+  const master = audioCtx.createGain();
+  master.gain.value = 0.08;
+  master.connect(audioCtx.destination);
+  musicNodes.push(master);
+
+  // Reverb artificiel via convolver
+  const convolver = audioCtx.createConvolver();
+  const revLen = audioCtx.sampleRate * 3;
+  const revBuf = audioCtx.createBuffer(2, revLen, audioCtx.sampleRate);
+  for(let c = 0; c < 2; c++) {
+    const d = revBuf.getChannelData(c);
+    for(let i = 0; i < revLen; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/revLen, 2.5);
+  }
+  convolver.buffer = revBuf;
+  const revGain = audioCtx.createGain();
+  revGain.gain.value = 0.5;
+  convolver.connect(revGain);
+  revGain.connect(master);
+  musicNodes.push(convolver, revGain);
+
+  // Filtre passe-bas doux pour adoucir tout le signal
+  const lpf = audioCtx.createBiquadFilter();
+  lpf.type = 'lowpass';
+  lpf.frequency.value = 800;
+  lpf.Q.value = 0.5;
+  lpf.connect(master);
+  lpf.connect(convolver);
+  musicNodes.push(lpf);
+
+  // Drone de base : 3 oscillateurs légèrement désaccordés = son pad chaud
+  const droneFreqs = [130.81, 131.2, 129.8]; // C3 légèrement désaccordés
+  droneFreqs.forEach(freq => {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = 'sine';
+    o.frequency.value = freq;
+    g.gain.value = 0.18;
+    o.connect(g); g.connect(lpf);
+    o.start();
+    musicNodes.push(o, g);
+  });
+
+  // Drone quinte haute (G3) très doux
+  const fifth = audioCtx.createOscillator();
+  const fg = audioCtx.createGain();
+  fifth.type = 'sine';
+  fifth.frequency.value = 196.0;
+  fg.gain.value = 0.08;
+  fifth.connect(fg); fg.connect(lpf);
+  fifth.start();
+  musicNodes.push(fifth, fg);
+
+  // Drone tierce (E3) très léger
+  const third = audioCtx.createOscillator();
+  const tg = audioCtx.createGain();
+  third.type = 'sine';
+  third.frequency.value = 164.81;
+  tg.gain.value = 0.06;
+  third.connect(tg); tg.connect(lpf);
+  third.start();
+  musicNodes.push(third, tg);
+
+  // LFO très lent sur le volume du drone — effet "respiration"
+  const lfo = audioCtx.createOscillator();
+  const lfoGain = audioCtx.createGain();
+  lfo.frequency.value = 0.08; // 1 cycle toutes les ~12 secondes
+  lfoGain.gain.value = 0.04;
+  lfo.connect(lfoGain);
+  lfoGain.connect(master.gain);
+  lfo.start();
+  musicNodes.push(lfo, lfoGain);
+
+  // Notes aléatoires éparses : une note douce toutes les 4-8 secondes
+  function scheduleNote() {
+    if(!musicOn) return;
+    const scale = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25]; // C4 D4 E4 G4 A4 C5
+    const freq = scale[Math.floor(Math.random() * scale.length)];
+    const delay = 4000 + Math.random() * 4000;
+
+    const timerId = setTimeout(() => {
+      if(!musicOn || !audioCtx) return;
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.value = freq;
+      const now = audioCtx.currentTime;
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(0.12, now + 0.8);   // fondu entrant lent
+      g.gain.linearRampToValueAtTime(0.08, now + 2.0);
+      g.gain.linearRampToValueAtTime(0, now + 4.0);       // fondu sortant lent
+      o.connect(g); g.connect(lpf); g.connect(convolver);
+      o.start(now); o.stop(now + 4.2);
+      musicNodes.push(o, g);
+      scheduleNote();
+    }, delay);
+    musicNodes.push({ stop: () => clearTimeout(timerId) });
+  }
+  scheduleNote();
+}
+
+function stopMusic() {
+  musicNodes.forEach(n => { try { if(n.stop) n.stop(); } catch(e){} });
+  musicNodes = [];
+}
+
+// Sound FX
+function playHitSound() {
+  if(!audioCtx || !musicOn) return;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = 'sine'; o.frequency.value = 880;
+  g.gain.setValueAtTime(0.2, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(); o.stop(audioCtx.currentTime + 0.13);
+}
+
+function playMissSound() {
+  if(!audioCtx || !musicOn) return;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(200, audioCtx.currentTime);
+  o.frequency.exponentialRampToValueAtTime(60, audioCtx.currentTime + 0.2);
+  g.gain.setValueAtTime(0.2, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.22);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(); o.stop(audioCtx.currentTime + 0.23);
+}
+
+function playBoostSound() {
+  if(!audioCtx || !musicOn) return;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(440, audioCtx.currentTime);
+  o.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.15);
+  g.gain.setValueAtTime(0.15, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(); o.stop(audioCtx.currentTime + 0.19);
+}
+
+// ============================================================
+// HIGHSCORES — localStorage
+// ============================================================
+const HS_KEY = 'frappemeteo_scores';
+const HS_MAX = 10;
+
+function loadHighscores() {
+  try { return JSON.parse(localStorage.getItem(HS_KEY)) || []; } catch(e) { return []; }
+}
+
+function saveHighscore(score, mode, details) {
+  const scores = loadHighscores();
+  scores.push({ score, mode, details, date: new Date().toLocaleDateString('fr-FR') });
+  scores.sort((a,b) => b.score - a.score);
+  scores.splice(HS_MAX);
+  try { localStorage.setItem(HS_KEY, JSON.stringify(scores)); } catch(e) {}
+  return scores.findIndex(s => s.score === score && s.date === new Date().toLocaleDateString('fr-FR'));
+}
+
+function showHighscores() {
+  hideAllScreens();
+  const scores = loadHighscores();
+  const table = document.getElementById('hs-table');
+  if(scores.length === 0) {
+    table.innerHTML = '<div class="hs-empty">Aucun score sauvegardé.<br>Joue en mode Chrono !</div>';
+  } else {
+    const medals = ['gold','silver','bronze'];
+    table.innerHTML = scores.map((s, i) => `
+      <div class="hs-row ${medals[i]||''}">
+        <span class="hs-rank">${i===0?'🥇':i===1?'🥈':i===2?'🥉':'#'+(i+1)}</span>
+        <span class="hs-mode">${s.mode} · ${s.details}</span>
+        <span class="hs-score">${s.score}</span>
+        <span class="hs-date">${s.date}</span>
+      </div>`).join('');
+  }
+  document.getElementById('screen-highscores').classList.add('show');
+}
+
+function clearHighscores() {
+  if(confirm('Effacer tous les scores ?')) {
+    localStorage.removeItem(HS_KEY);
+    showHighscores();
+  }
+}
+
+// ============================================================
+// CHRONO MODE
+// ============================================================
+const CHRONO_DURATION = 60; // secondes
+let chronoTimer = null;
+let chronoRemaining = 0;
+
+function startChrono() {
+  hideAllScreens();
+  document.querySelectorAll('.falling-item').forEach(e=>e.remove());
+  document.querySelectorAll('.particle,.sparkle,.score-pop').forEach(e=>e.remove());
+  clearTimeout(state.spawnTimer);
+  clearInterval(chronoTimer);
+
+  // Reset state for chrono
+  state.levelIndex = 0; // use level 1 config
+  state.score = 0;
+  state.lives = 999; // pas de game over en chrono
+  state.combo = 0;
+  state.maxCombo = 0;
+  state.totalTyped = 0;
+  state.p2Score = 0;
+
+  updateLives();
+
+  // Show chrono display
+  chronoRemaining = CHRONO_DURATION;
+  const chronoEl = document.getElementById('chrono-display');
+  chronoEl.textContent = chronoRemaining;
+  chronoEl.classList.add('show');
+  chronoEl.classList.remove('urgent');
+
+  initLevel();
+
+  // Override fall duration for chrono: fixed speed based on selected speed
+  // level stays at 1 (letters) but spawn is continuous
+  state._chronoMode = true;
+
+  chronoTimer = setInterval(() => {
+    chronoRemaining--;
+    chronoEl.textContent = chronoRemaining;
+    if(chronoRemaining <= 10) chronoEl.classList.add('urgent');
+    if(chronoRemaining <= 0) {
+      clearInterval(chronoTimer);
+      endChrono();
+    }
+  }, 1000);
+}
+
+function endChrono() {
+  state.running = false;
+  state.levelEnding = true;
+  clearTimeout(state.spawnTimer);
+  cleanupP2();
+  state.items.forEach(i=>{ i.dead=true; cancelAnimationFrame(i.raf); });
+  document.querySelectorAll('.falling-item').forEach(e=>e.remove());
+
+  document.getElementById('chrono-display').classList.remove('show');
+  state._chronoMode = false;
+
+  const acc = state.totalTyped>0 ? Math.round(state.totalHit/state.totalTyped*100) : 0;
+  const speedLabel = selectedSpeed === 'slow' ? 'Lent' : selectedSpeed === 'fast' ? 'Rapide' : 'Normal';
+  const rank = saveHighscore(state.score, `Chrono ${speedLabel}`, `${state.totalHit} mots · ${acc}%`);
+
+  document.getElementById('ce-score').textContent = state.score;
+  document.getElementById('ce-hit').textContent = state.totalHit;
+  document.getElementById('ce-acc').textContent = acc + '%';
+
+  const hsMsg = document.getElementById('ce-hs-msg');
+  if(rank === 0) hsMsg.innerHTML = '<span style="color:var(--accent3);font-family:Orbitron,monospace">🥇 NOUVEAU RECORD !</span>';
+  else if(rank < 3) hsMsg.innerHTML = `<span style="color:var(--accent)">Top ${rank+1} sauvegardé !</span>`;
+  else hsMsg.innerHTML = `<span style="color:var(--dim)">Score #${rank+1} sauvegardé</span>`;
+
+  setTimeout(()=>document.getElementById('screen-chrono-end').classList.add('show'), 600);
+}
+
+// ============================================================
+// GAME MODE
+// ============================================================
+let gameMode = 'solo'; // 'solo' | 'duo'
+
+function selectMode(mode) {
+  gameMode = mode;
+  document.querySelectorAll('.mode-card').forEach(c => c.classList.remove('active'));
+  document.getElementById('mc-' + mode).classList.add('active');
+}
+
+// ============================================================
+// FONT PROFILES
+// ============================================================
+const FONT_PROFILES = {
+  orbitron: { family: "'Orbitron', monospace",      uppercase: false },
+  fredoka:  { family: "'Fredoka One', cursive",      uppercase: false },
+  baloo:    { family: "'Baloo 2', cursive",           uppercase: false },
+  pixel:    { family: "'Press Start 2P', monospace", uppercase: true  },
+  nunito:   { family: "'Nunito', sans-serif",         uppercase: true  },
+};
+
+let selectedFont = 'orbitron';
+
+function selectFont(font) {
+  selectedFont = font;
+  document.querySelectorAll('.font-card').forEach(c => c.classList.remove('active'));
+  document.getElementById('fc-' + font).classList.add('active');
+}
+
+function applyFontToItem(el, word) {
+  const fp = FONT_PROFILES[selectedFont];
+  el.style.fontFamily = fp.family;
+  if(fp.uppercase) el.style.textTransform = 'uppercase';
+  else el.style.textTransform = 'none';
+}
+
+// ============================================================
+// SPEED PROFILES
+// ============================================================
+// fallDuration multiplier applied to base durations
+const SPEED_PROFILES = {
+  slow:   { label:'Lent',   mult:1.7,  spawnMult:1.6 },
+  normal: { label:'Normal', mult:1.0,  spawnMult:1.0 },
+  fast:   { label:'Rapide', mult:0.6,  spawnMult:0.7 },
+};
+
+let selectedSpeed = 'normal';
+
+// BASE level config (normal speed)
+const BASE_LEVELS = [
+  { id:1, label:'Lettres seules',    type:'letters', totalSpawn:20, toValidate:10, fallDuration:5000, spawnInterval:1700, maxOnScreen:4, fontSize:'2.4rem' },
+  { id:2, label:'Mots de 2 lettres', type:'words2',  totalSpawn:15, toValidate:7,  fallDuration:4500, spawnInterval:2000, maxOnScreen:3, fontSize:'2rem'   },
+  { id:3, label:'Mots de 3 lettres', type:'words3',  totalSpawn:10, toValidate:5,  fallDuration:4000, spawnInterval:2200, maxOnScreen:3, fontSize:'1.9rem'  },
+  { id:4, label:'Mots de 4 lettres', type:'words4',  totalSpawn:10, toValidate:5,  fallDuration:3500, spawnInterval:2400, maxOnScreen:3, fontSize:'1.8rem'  },
+  { id:5, label:'Mots de 5 lettres', type:'words5',  totalSpawn:10, toValidate:5,  fallDuration:3000, spawnInterval:2600, maxOnScreen:3, fontSize:'1.7rem'  },
+];
+
+// Active LEVELS — rebuilt when speed changes
+let LEVELS = buildLevels(selectedSpeed);
+
+function buildLevels(speed) {
+  const p = SPEED_PROFILES[speed];
+  return BASE_LEVELS.map(l => ({
+    ...l,
+    fallDuration:   Math.round(l.fallDuration   * p.mult),
+    spawnInterval:  Math.round(l.spawnInterval  * p.spawnMult),
+  }));
+}
+
+function selectSpeed(speed) {
+  selectedSpeed = speed;
+  LEVELS = buildLevels(speed);
+  // Update card UI
+  document.querySelectorAll('.speed-card').forEach(c => c.classList.remove('active'));
+  document.getElementById('sc-' + speed).classList.add('active');
+  // Update level grid labels
+  const durations = LEVELS.map(l => (l.fallDuration/1000).toFixed(1) + 's');
+  const labels = ['lg1','lg2','lg3','lg4','lg5'];
+  const descs = [
+    `Lettres · 20 tombent · 10 à valider · ${durations[0]}`,
+    `Mots 2 lettres · 15 · 7 requis · ${durations[1]}`,
+    `Mots 3 lettres · 10 · 5 requis · ${durations[2]}`,
+    `Mots 4 lettres · 10 · 5 requis · ${durations[3]}`,
+    `Mots 5 lettres · 10 · 5 requis · ${durations[4]}`,
+  ];
+  labels.forEach((id, i) => {
+    const el = document.getElementById(id);
+    if(el) el.textContent = descs[i];
+  });
+}
+
+// Init grid on load
+window.addEventListener('DOMContentLoaded', () => selectSpeed('normal'));
+
+// ============================================================
+// LEVEL CONFIG (alias — use LEVELS variable above)
+// ============================================================
+
+// ============================================================
+// WORD BANKS
+// ============================================================
+const LETTERS_FR = 'azertyuiopqsdfghjklmwxcvbn'.split('');
+
+const WORDS2 = ['le','la','un','de','en','et','du','au','ma','sa','ta','on','il','je','tu','si','ou','va','vu','su','nu','bu','lu','ne','se','me','te','ce','re','or','os','as','an','in','of'];
+
+const WORDS3 = ['les','des','une','est','par','sur','son','ses','qui','que','pas','but','mer','rue','eau','feu','air','vin','sel','roi','loi','foi','jeu','nez','bec','col','dos','bas','cas','gaz','cap','lac','mat','net','sec','kit','bus','ras','pou','mou','cou','tou','vou','sou','lou','bou','gou','dou','fou','nou','rou',
+  'poo','bof','nan','ouf','waf','bip','zut','hop'];
+
+const WORDS4 = ['tout','dans','avec','pour','mais','bien','plus','tres','mois','sous','vers','leur','seul','chef','yeux','voix','bras','chat','coup','gris','gros','haut','lait','long','main','mere','midi','mort','nerf','onde','pied','plan','plat','port','rage','rang','rate','reve','rime','roue','sage','saut','site','soie','soit','sole','tact','taux','toit','trop','type','veau','vide','voir','vrac','dure','ecru','joue','loge','mode','nome','noce','noel','orme','orge','ours','ovni','page','pale','pave','peau','pele','pere','pile','pine','pire','pois','pole','pore','pose','pouf',
+  'pipi','caca','bobo','dodo','lolo','popo','bubu','zizi','tata','toto','nono','yoyo','coco'];
+
+const WORDS5 = ['avoir','venir','faire','parce','trois','avant','apres','entre','alors','aussi','blanc','chose','court','debut','droit','enfin','faute','forme','garde','genre','grace','grand','image','jeune','jouer','large','ligne','livre','lundi','maire','mardi','monde','norme','notre','nuage','objet','ordre','ouvre','parmi','place','plein','point','pomme','porte','prend','rayon','recit','reste','rouge','route','salle','signe','sobre','soeur','style','suite','sujet','table','tache','terme','texte','titre','trace','train','ultra','union','unite','usine','vague','valse','vente','verre','vider','vitre','vivre','voile','votre','vouer','abime','adieu','adore','agile','agite','aimer','album','alene','algue','allee','aloes','alter',
+  'pipon','cacao','bisou','booom','prout','outre','zinzin'];
+
+function getWordBank(type) {
+  if(type==='letters') return LETTERS_FR;
+  if(type==='words2')  return WORDS2;
+  if(type==='words3')  return WORDS3;
+  if(type==='words4')  return WORDS4;
+  if(type==='words5')  return WORDS5;
+  return LETTERS_FR;
+}
+
+// ============================================================
+// STATE
+// ============================================================
+const MAX_LIVES = 5;
+const MAX_BOOSTS = 5;          // charges de boost J2 par niveau
+const BOOST_RECHARGE = 8000;   // ms pour recharger 1 boost
+const BOOST_IMPULSE  = 1800;   // ms de remontée sur clic
+const BOOST_RISE_PX  = 120;    // pixels remontés par boost
+
+let state = {
+  running: false,
+  levelIndex: 0,
+  score: 0,
+  lives: MAX_LIVES,
+  combo: 0,
+  maxCombo: 0,
+  totalTyped: 0,
+  totalHit: 0,
+  totalMiss: 0,
+  spawnedThisLevel: 0,
+  items: [],
+  spawnTimer: null,
+  activeItem: null,
+  usedWords: new Set(),
+  levelEnding: false,
+  // P2
+  p2Score: 0,
+  boostsLeft: MAX_BOOSTS,
+  boostRechargeTimer: null,
+  // Chrono
+  _chronoMode: false,
+};
+
+// ============================================================
+// STARFIELD
+// ============================================================
+(function(){
+  const canvas = document.getElementById('stars');
+  const ctx = canvas.getContext('2d');
+  let stars = [];
+  function resize(){
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    stars = Array.from({length:100},()=>({x:Math.random()*canvas.width,y:Math.random()*canvas.height,r:Math.random()*1.2+0.2,a:Math.random()*Math.PI*2,sp:Math.random()*0.4+0.08}));
+  }
+  function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    stars.forEach(s=>{
+      s.a+=s.sp*0.012;
+      const alpha=(Math.sin(s.a)+1)/2*0.55+0.1;
+      ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+      ctx.fillStyle=`rgba(180,220,255,${alpha})`; ctx.fill();
+    });
+    requestAnimationFrame(draw);
+  }
+  resize(); window.addEventListener('resize',resize); draw();
+})();
+
+// ============================================================
+// WORD PICKER
+// ============================================================
+function getRandomWord(type) {
+  const bank = getWordBank(type);
+  const avail = bank.filter(w => !state.usedWords.has(w));
+  const pool = avail.length > 0 ? avail : bank;
+  const w = pool[Math.floor(Math.random()*pool.length)];
+  state.usedWords.add(w);
+  return w;
+}
+
+// ============================================================
+// SPAWN
+// ============================================================
+function spawnItem() {
+  if(!state.running || state.levelEnding) return;
+  const lvl = LEVELS[state.levelIndex];
+
+  if(!state._chronoMode && state.spawnedThisLevel >= lvl.totalSpawn) return;
+
+  if(state.items.length >= lvl.maxOnScreen) {
+    state.spawnTimer = setTimeout(spawnItem, 500);
+    return;
+  }
+
+  const word = getRandomWord(lvl.type);
+  state.spawnedThisLevel++;
+  updateSpawnedHUD();
+
+  const gameArea = document.getElementById('game-area');
+  const areaW = gameArea.clientWidth;
+  const areaH = gameArea.clientHeight;
+
+  // Estimate pixel width based on chars
+  const charPx = lvl.type === 'letters' ? 40 : 26;
+  const padPx = 32;
+  const itemW = word.length * charPx + padPx;
+  const x = Math.max(10, Math.random() * (areaW - itemW - 20) + 10);
+
+  const el = document.createElement('div');
+  el.className = 'falling-item';
+  el.style.fontSize = lvl.fontSize;
+  el.style.left = x + 'px';
+  el.style.top = '-70px';
+  applyFontToItem(el, word);
+
+  renderItemChars(el, word, '');
+
+  const trail = document.createElement('div');
+  trail.className = 'trail';
+  el.appendChild(trail);
+
+  gameArea.appendChild(el);
+
+  const startTime = Date.now();
+  const duration  = lvl.fallDuration;
+  const endY      = areaH - 64;
+
+  const itemObj = { word, el, trail, startTime, duration, endY, x, dead:false, raf:null, typedOk:'',
+    // boost state
+    boostUntil: 0,      // timestamp when boost ends
+    boostStartY: 0,     // y position when boost started
+    effectiveStart: Date.now(), // adjusted start for fall calc after boost
+    pausedProgress: 0,  // fall progress [0-1] accumulated before boost
+  };
+  state.items.push(itemObj);
+
+  function animate() {
+    if(itemObj.dead) return;
+    const now = Date.now();
+
+    let y;
+    if(now < itemObj.boostUntil) {
+      // Rising: interpolate from boostStartY upward
+      const bt = (now - (itemObj.boostUntil - BOOST_IMPULSE)) / BOOST_IMPULSE;
+      const rise = BOOST_RISE_PX * Math.sin(bt * Math.PI); // arc: rise then return
+      y = itemObj.boostStartY - rise;
+    } else {
+      // Normal fall from saved progress
+      const elapsed = now - itemObj.effectiveStart;
+      const t = itemObj.pausedProgress + (1 - itemObj.pausedProgress) * Math.min(elapsed / ((1 - itemObj.pausedProgress) * duration), 1);
+      y = -70 + (endY + 70) * t;
+      itemObj._lastT = t;
+      if(t >= 1) { itemMissed(itemObj); return; }
+    }
+
+    el.style.top = y + 'px';
+    trail.style.height = Math.max(0, y + 70) * 0.22 + 'px';
+    trail.style.top = -(Math.max(0, y + 70) * 0.22) + 'px';
+
+    // Danger color when near ground and not boosting
+    if(now >= itemObj.boostUntil) {
+      const tCur = itemObj._lastT || 0;
+      const dangerT = Math.max(0, (tCur - 0.7) / 0.3);
+      if(dangerT > 0) {
+        const hue = 190 - dangerT * 170;
+        el.style.color = `hsl(${hue},100%,62%)`;
+        el.style.textShadow = `0 0 ${10 + dangerT*22}px hsl(${hue},100%,62%)`;
+        el.style.borderColor = `hsla(${hue},100%,62%,0.5)`;
+      } else {
+        // Reset if boosted
+        el.style.color = '';
+        el.style.textShadow = '';
+        el.style.borderColor = '';
+      }
+    }
+
+    itemObj.raf = requestAnimationFrame(animate);
+  }
+  itemObj.raf = requestAnimationFrame(animate);
+
+  // Schedule next
+  clearTimeout(state.spawnTimer);
+  if(state.spawnedThisLevel < lvl.totalSpawn) {
+    state.spawnTimer = setTimeout(spawnItem, lvl.spawnInterval + (Math.random()-0.5)*600);
+  }
+}
+
+function renderItemChars(el, word, typedOk) {
+  const trail = el.querySelector('.trail');
+  el.innerHTML = '';
+  for(let i=0; i<word.length; i++){
+    const span = document.createElement('span');
+    if(i < typedOk.length)        span.className = 'typed-ok';
+    else if(i === typedOk.length) span.className = 'cursor-char';
+    span.textContent = word[i];
+    el.appendChild(span);
+  }
+  if(trail) el.appendChild(trail);
+}
+
+// ============================================================
+// P2 MOUSE BOOST
+// ============================================================
+function initP2() {
+  const cursor = document.getElementById('p2-cursor');
+  const gameArea = document.getElementById('game-area');
+
+  if(gameMode !== 'duo') {
+    cursor.style.display = 'none';
+    document.getElementById('hud-p2-score-wrap').style.display = 'none';
+    document.getElementById('hud-p2-wrap').style.display = 'none';
+    gameArea.style.cursor = 'default';
+    return;
+  }
+
+  cursor.style.display = 'block';
+  document.getElementById('hud-p2-score-wrap').style.display = 'flex';
+  document.getElementById('hud-p2-wrap').style.display = 'flex';
+  gameArea.style.cursor = 'none'; // hide default, show custom
+  updateBoostHUD();
+
+  // Mouse move → custom cursor
+  gameArea.addEventListener('mousemove', onP2Move);
+  gameArea.addEventListener('mousedown', onP2Click);
+}
+
+function cleanupP2() {
+  const gameArea = document.getElementById('game-area');
+  gameArea.removeEventListener('mousemove', onP2Move);
+  gameArea.removeEventListener('mousedown', onP2Click);
+  gameArea.style.cursor = 'default';
+  document.getElementById('p2-cursor').style.display = 'none';
+  clearTimeout(state.boostRechargeTimer);
+}
+
+function onP2Move(e) {
+  const cursor = document.getElementById('p2-cursor');
+  cursor.style.left = e.clientX + 'px';
+  cursor.style.top  = e.clientY + 'px';
+}
+
+function onP2Click(e) {
+  if(!state.running || state.levelEnding) return;
+  if(state.boostsLeft <= 0) return;
+
+  const gameArea = document.getElementById('game-area');
+  const rect = gameArea.getBoundingClientRect();
+  const cx = e.clientX - rect.left;
+  const cy = e.clientY - rect.top;
+
+  // Find item under click (hit area slightly enlarged)
+  const HIT_PAD = 30;
+  let target = null;
+  state.items.forEach(it => {
+    if(it.dead) return;
+    const el = it.el;
+    const r = el.getBoundingClientRect();
+    const ir = { left: r.left - rect.left - HIT_PAD, right: r.right - rect.left + HIT_PAD,
+                  top: r.top - rect.top - HIT_PAD,   bottom: r.bottom - rect.top + HIT_PAD };
+    if(cx >= ir.left && cx <= ir.right && cy >= ir.top && cy <= ir.bottom) {
+      target = it;
+    }
+  });
+
+  if(!target) return;
+
+  // Apply boost
+  state.boostsLeft--;
+  state.p2Score += 5;
+  updateBoostHUD();
+  updateP2Score();
+
+  const currentY = parseFloat(target.el.style.top);
+  target.boostStartY   = currentY;
+  target.boostUntil    = Date.now() + BOOST_IMPULSE;
+  // Save fall progress so it resumes from correct position after boost
+  target.pausedProgress = target._lastT || 0;
+  target.effectiveStart = Date.now() + BOOST_IMPULSE; // resume fall after boost
+
+  target.el.classList.add('boosted');
+  setTimeout(() => target.el.classList.remove('boosted'), BOOST_IMPULSE);
+
+  // Ripple FX
+  const rip = document.createElement('div');
+  rip.className = 'boost-ripple';
+  rip.style.left = (cx) + 'px';
+  rip.style.top  = (cy) + 'px';
+  gameArea.appendChild(rip);
+  scorePop('⬆ BOOST', target.x, currentY - 20);
+  playBoostSound();
+  setTimeout(() => rip.remove(), 600);
+
+  // Recharge boost after delay
+  scheduleBoostRecharge();
+}
+
+function scheduleBoostRecharge() {
+  if(state.boostsLeft >= MAX_BOOSTS) return;
+  clearTimeout(state.boostRechargeTimer);
+  state.boostRechargeTimer = setTimeout(() => {
+    if(state.boostsLeft < MAX_BOOSTS) {
+      state.boostsLeft++;
+      updateBoostHUD();
+      scheduleBoostRecharge();
+    }
+  }, BOOST_RECHARGE);
+}
+
+// SECRET SOLO — barre espace = bounce toutes les lettres (-20 pts)
+function bouncAllItems() {
+  if(state.items.filter(i => !i.dead).length === 0) return;
+
+  const penalty = 20;
+  state.score = Math.max(0, state.score - penalty);
+  updateHUD();
+
+  const now = Date.now();
+  state.items.forEach(it => {
+    if(it.dead) return;
+    const currentY = parseFloat(it.el.style.top);
+    it.boostStartY    = currentY;
+    it.boostUntil     = now + BOOST_IMPULSE;
+    it.pausedProgress = it._lastT || 0;
+    it.effectiveStart = now + BOOST_IMPULSE;
+    it.el.classList.add('boosted');
+    setTimeout(() => { if(it.el) it.el.classList.remove('boosted'); }, BOOST_IMPULSE);
+  });
+
+  // Pop discret avec le malus — seul feedback
+  const area = document.getElementById('game-area');
+  const el = document.createElement('div');
+  el.className = 'score-pop miss';
+  el.textContent = '-' + penalty;
+  el.style.left = '50%';
+  el.style.top = '40%';
+  el.style.transform = 'translateX(-50%)';
+  el.style.fontSize = '1.1rem';
+  area.appendChild(el);
+  setTimeout(() => el.remove(), 950);
+}
+
+function updateBoostHUD() {
+  const el = document.getElementById('boost-charges');
+  el.innerHTML = '';
+  for(let i = 0; i < MAX_BOOSTS; i++) {
+    const d = document.createElement('div');
+    d.className = 'boost-dot' + (i >= state.boostsLeft ? ' used' : '');
+    el.appendChild(d);
+  }
+}
+
+function updateP2Score() {
+  document.getElementById('hud-p2-score').textContent = state.p2Score;
+}
+
+// ============================================================
+// INPUT
+// ============================================================
+document.addEventListener('keydown', (e) => {
+  if(!state.running || state.levelEnding) return;
+
+  // SECRET — barre espace en mode solo = saut de toutes les lettres
+  if(e.code === 'Space' && gameMode === 'solo') {
+    e.preventDefault();
+    bouncAllItems();
+    return;
+  }
+
+  if(e.key.length !== 1) return;
+  const char = e.key.toLowerCase();
+  if(!/[a-z]/.test(char)) return;
+
+  const lvl = LEVELS[state.levelIndex];
+  state.totalTyped++;
+
+  // matching always on lowercase — display handles uppercase via CSS
+  if(lvl.type === 'letters') {
+    // Find matching letter, lowest on screen
+    let target = null, lowestY = -Infinity;
+    state.items.forEach(it => {
+      if(!it.dead && it.word === char) {
+        const y = parseFloat(it.el.style.top);
+        if(y > lowestY) { lowestY = y; target = it; }
+      }
+    });
+    if(target) itemHit(target);
+    else wrongKey();
+
+  } else {
+    // Word mode
+    if(state.activeItem && !state.activeItem.dead) {
+      const it = state.activeItem;
+      const expected = it.word[it.typedOk.length];
+      if(char === expected) {
+        it.typedOk += char;
+        renderItemChars(it.el, it.word, it.typedOk);
+        if(it.typedOk.length === it.word.length) {
+          state.activeItem = null;
+          itemHit(it);
+        }
+      } else {
+        wrongKey(false);
+      }
+    } else {
+      // Start new word
+      let target = null, lowestY = -Infinity;
+      state.items.forEach(it => {
+        if(!it.dead && it.word[0] === char && it.typedOk.length === 0) {
+          const y = parseFloat(it.el.style.top);
+          if(y > lowestY) { lowestY = y; target = it; }
+        }
+      });
+      if(target) {
+        target.typedOk = char;
+        renderItemChars(target.el, target.word, target.typedOk);
+        if(target.word.length === 1) itemHit(target);
+        else state.activeItem = target;
+      } else {
+        wrongKey(false);
+      }
+    }
+  }
+});
+
+// ============================================================
+// HIT & MISS
+// ============================================================
+function itemHit(itemObj) {
+  if(itemObj.dead) return;
+  itemObj.dead = true;
+  cancelAnimationFrame(itemObj.raf);
+  state.items = state.items.filter(i => i !== itemObj);
+  if(state.activeItem === itemObj) state.activeItem = null;
+
+  state.totalHit++;
+  state.combo++;
+  if(state.combo > state.maxCombo) state.maxCombo = state.combo;
+
+  const basePoints = 10 * itemObj.word.length;
+  const comboBonus = Math.floor(state.combo/3) * 5;
+  const points = basePoints + comboBonus;
+  state.score += points;
+
+  itemObj.el.classList.add('fly');
+  spawnSparkles(itemObj.x, parseFloat(itemObj.el.style.top));
+  scorePop('+'+points, itemObj.x, parseFloat(itemObj.el.style.top));
+  setTimeout(()=>itemObj.el.remove(), 600);
+  playHitSound();
+
+  updateHUD();
+  updateCombo();
+  checkLevelEnd();
+}
+
+function itemMissed(itemObj) {
+  if(itemObj.dead) return;
+  itemObj.dead = true;
+  cancelAnimationFrame(itemObj.raf);
+  state.items = state.items.filter(i => i !== itemObj);
+  if(state.activeItem === itemObj) state.activeItem = null;
+
+  state.lives--;
+  state.totalMiss++;
+  state.combo = 0;
+
+  itemObj.el.classList.add('crash');
+  spawnParticles(itemObj.x, parseFloat(itemObj.el.style.top)+26);
+  scorePop('MISS', itemObj.x, parseFloat(itemObj.el.style.top), true);
+  wrongFlash();
+  setTimeout(()=>itemObj.el.remove(), 500);
+
+  updateLives();
+  updateHUD();
+  updateCombo();
+  playMissSound();
+
+  if(state.lives <= 0 && !state._chronoMode) { setTimeout(gameOver, 600); return; }
+  checkLevelEnd();
+}
+
+function wrongKey(flash=true) {
+  state.combo = 0;
+  updateCombo();
+  if(flash) wrongFlash();
+}
+
+// ============================================================
+// LEVEL END
+// ============================================================
+function checkLevelEnd() {
+  if(state.levelEnding) return;
+  if(state._chronoMode) return; // chrono: no level end, runs until timer
+  const lvl = LEVELS[state.levelIndex];
+
+  // All spawned and screen clear
+  if(state.spawnedThisLevel >= lvl.totalSpawn && state.items.length === 0) {
+    state.levelEnding = true;
+    state.running = false;
+    clearTimeout(state.spawnTimer);
+    const passed = state.totalHit >= lvl.toValidate;
+    setTimeout(()=> passed ? showLevelPass() : showLevelFail(), 700);
+  }
+}
+
+function showLevelPass() {
+  const lvl = LEVELS[state.levelIndex];
+  document.getElementById('lu-title').textContent = `NIVEAU ${lvl.id} VALIDÉ !`;
+  const isLast = state.levelIndex + 1 >= LEVELS.length;
+  document.getElementById('lu-sub').textContent = isLast ? 'Dernier niveau complété !' : `Prochain : ${LEVELS[state.levelIndex+1].label}`;
+
+  const next = !isLast ? LEVELS[state.levelIndex+1] : null;
+  document.getElementById('lu-info').innerHTML = `
+    <div class="info-row"><span>Validés J1</span><span class="ok">${state.totalHit} / ${lvl.toValidate} requis</span></div>
+    <div class="info-row"><span>Tombés au sol</span><span>${state.totalMiss}</span></div>
+    <div class="info-row"><span>Score J1</span><span>${state.score}</span></div>
+    ${gameMode==='duo' ? `<div class="info-row"><span>Boosts J2</span><span style="color:var(--accent2)">${state.p2Score} pts</span></div>` : ''}
+    ${next ? `<div class="info-row"><span>Prochain niveau</span><span>${next.label} · ${(next.fallDuration/1000).toFixed(1)}s/mot</span></div>` : ''}
+  `;
+  if(isLast) { showWin(); return; }
+  document.getElementById('screen-levelup').classList.add('show');
+}
+
+function showLevelFail() {
+  const lvl = LEVELS[state.levelIndex];
+  document.getElementById('lf-sub').textContent = `Niveau ${lvl.id} — ${lvl.label}`;
+  document.getElementById('lf-info').innerHTML = `
+    <div class="info-row"><span>Validés</span><span class="bad">${state.totalHit} / ${lvl.toValidate} requis</span></div>
+    <div class="info-row"><span>Tombés au sol</span><span>${state.totalMiss}</span></div>
+    <div class="info-row"><span>Vies restantes</span><span>${state.lives}</span></div>
+    <div class="info-row"><span>Score actuel</span><span>${state.score}</span></div>
+  `;
+  document.getElementById('screen-levelfail').classList.add('show');
+}
+
+function showWin() {
+  const acc = state.totalTyped>0 ? Math.round(state.totalHit/state.totalTyped*100) : 100;
+  document.getElementById('win-score').textContent = state.score;
+  document.getElementById('win-acc').textContent = acc+'%';
+  document.getElementById('screen-win').classList.add('show');
+}
+
+function gameOver() {
+  state.running = false;
+  state.levelEnding = true;
+  clearTimeout(state.spawnTimer);
+  cleanupP2();
+  state.items.forEach(i=>{ i.dead=true; cancelAnimationFrame(i.raf); });
+  const acc = state.totalTyped>0 ? Math.round(state.totalHit/state.totalTyped*100) : 0;
+  document.getElementById('go-score').textContent = state.score;
+  document.getElementById('go-acc').textContent = acc+'%';
+  document.getElementById('go-level').textContent = LEVELS[state.levelIndex].id;
+  setTimeout(()=>document.getElementById('screen-gameover').classList.add('show'), 500);
+}
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+function advanceLevel() {
+  hideAllScreens();
+  state.levelIndex++;
+  initLevel();
+}
+
+function retryLevel() {
+  hideAllScreens();
+  initLevel();
+}
+
+function startGame() {
+  hideAllScreens();
+  document.querySelectorAll('.falling-item').forEach(e=>e.remove());
+  document.querySelectorAll('.particle,.sparkle,.score-pop').forEach(e=>e.remove());
+  clearTimeout(state.spawnTimer);
+  clearInterval(chronoTimer);
+  document.getElementById('chrono-display').classList.remove('show');
+  state._chronoMode = false;
+
+  if(gameMode === 'chrono') { startChrono(); return; }
+
+  state.levelIndex = 0;
+  state.score = 0;
+  state.lives = MAX_LIVES;
+  state.combo = 0;
+  state.maxCombo = 0;
+  state.totalTyped = 0;
+  state.p2Score = 0;
+
+  updateLives();
+  initLevel();
+}
+
+function initLevel() {
+  document.querySelectorAll('.falling-item').forEach(e=>e.remove());
+  document.querySelectorAll('.particle,.sparkle,.score-pop').forEach(e=>e.remove());
+  clearTimeout(state.spawnTimer);
+
+  state.running = false;
+  state.levelEnding = false;
+  state.items = [];
+  state.activeItem = null;
+  state.totalHit = 0;
+  state.totalMiss = 0;
+  state.spawnedThisLevel = 0;
+  state.combo = 0;
+  state.usedWords = new Set();
+  state.boostsLeft = MAX_BOOSTS;
+  clearTimeout(state.boostRechargeTimer);
+
+  updateHUD();
+  updateCombo();
+  updateSpawnedHUD();
+  if(gameMode === 'duo') { updateBoostHUD(); updateP2Score(); }
+
+  const lvl = LEVELS[state.levelIndex];
+  const msg = document.getElementById('levelup-msg');
+  msg.textContent = `NIVEAU ${lvl.id} — ${lvl.label.toUpperCase()}`;
+  msg.classList.remove('show');
+  void msg.offsetWidth;
+  msg.classList.add('show');
+
+  state.running = true;
+  document.getElementById('input-capture').focus();
+  initP2();
+
+  // First spawn with a small delay for readability
+  state.spawnTimer = setTimeout(spawnItem, 1400);
+}
+
+function hideAllScreens() {
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('show'));
+}
+
+function returnToMenu() {
+  state.running = false;
+  state.levelEnding = true;
+  state._chronoMode = false;
+  clearTimeout(state.spawnTimer);
+  clearInterval(chronoTimer);
+  document.getElementById('chrono-display').classList.remove('show');
+  state.items.forEach(i=>{ i.dead=true; cancelAnimationFrame(i.raf); });
+  document.querySelectorAll('.falling-item').forEach(e=>e.remove());
+  document.querySelectorAll('.particle,.sparkle,.score-pop').forEach(e=>e.remove());
+  cleanupP2();
+  hideAllScreens();
+  selectSpeed(selectedSpeed);
+  document.getElementById('screen-start').classList.add('show');
+}
+
+// ============================================================
+// FX
+// ============================================================
+function spawnParticles(x,y){
+  const area=document.getElementById('game-area');
+  for(let i=0;i<10;i++){
+    const p=document.createElement('div'); p.className='particle';
+    p.style.left=(x+20)+'px'; p.style.top=y+'px';
+    area.appendChild(p);
+    const angle=(i/10)*Math.PI*2, speed=40+Math.random()*60;
+    p.animate([{transform:'translate(0,0) scale(1)',opacity:1},{transform:`translate(${Math.cos(angle)*speed}px,${Math.sin(angle)*speed}px) scale(0)`,opacity:0}],{duration:400+Math.random()*200,fill:'forwards'}).onfinish=()=>p.remove();
+  }
+}
+
+function spawnSparkles(x,y){
+  const area=document.getElementById('game-area');
+  for(let i=0;i<8;i++){
+    const s=document.createElement('div'); s.className='sparkle';
+    s.style.left=(x+20)+'px'; s.style.top=(y+20)+'px';
+    area.appendChild(s);
+    const angle=(i/8)*Math.PI*2, speed=30+Math.random()*55;
+    s.animate([{transform:'translate(0,0) scale(1)',opacity:1},{transform:`translate(${Math.cos(angle)*speed}px,${Math.sin(angle)*speed}px) scale(0)`,opacity:0}],{duration:500,fill:'forwards'}).onfinish=()=>s.remove();
+  }
+}
+
+function scorePop(text,x,y,miss=false){
+  const area=document.getElementById('game-area');
+  const el=document.createElement('div');
+  el.className='score-pop'+(miss?' miss':'');
+  el.textContent=text;
+  el.style.left=(x+10)+'px'; el.style.top=Math.max(10,y)+'px';
+  area.appendChild(el);
+  setTimeout(()=>el.remove(),950);
+}
+
+function wrongFlash(){
+  const f=document.getElementById('wrong-flash');
+  f.classList.add('show');
+  setTimeout(()=>f.classList.remove('show'),140);
+}
+
+// ============================================================
+// HUD
+// ============================================================
+function updateHUD(){
+  const lvl=LEVELS[state.levelIndex];
+  document.getElementById('hud-score').textContent=state.score;
+  document.getElementById('hud-level').textContent=lvl.id;
+  const pct=Math.min(100,Math.round(state.totalHit/lvl.toValidate*100));
+  document.getElementById('lvl-bar-fill').style.width=pct+'%';
+  document.getElementById('hud-progress-txt').textContent=`${state.totalHit} / ${lvl.toValidate}`;
+  const acc=state.totalTyped>0?Math.round(state.totalHit/state.totalTyped*100):100;
+  const accEl=document.getElementById('hud-acc');
+  accEl.textContent=acc+'%';
+  accEl.className='hud-val'+(acc>=80?' good':acc<50?' danger':'');
+}
+
+function updateSpawnedHUD(){
+  const lvl=LEVELS[state.levelIndex];
+  document.getElementById('hud-spawned').textContent=`${state.spawnedThisLevel} / ${lvl.totalSpawn}`;
+}
+
+function updateLives(){
+  const el=document.getElementById('lives-display');
+  el.innerHTML='';
+  for(let i=0;i<MAX_LIVES;i++){
+    const d=document.createElement('div');
+    d.className='life'+(i>=state.lives?' lost':'');
+    el.appendChild(d);
+  }
+}
+
+function updateCombo(){
+  const el=document.getElementById('combo-display');
+  if(state.combo>=3){ el.textContent='COMBO ×'+state.combo; el.classList.add('show'); }
+  else el.classList.remove('show');
+}
+
+// ============================================================
+// FOCUS
+// ============================================================
+document.addEventListener('click', (e) => {
+  // In duo mode, clicks on game area are for P2 — don't steal focus there
+  const gameArea = document.getElementById('game-area');
+  if(gameMode === 'duo' && gameArea.contains(e.target)) return;
+  document.getElementById('input-capture').focus();
+});
+document.getElementById('input-capture').addEventListener('blur',()=>{
+  if(state.running) setTimeout(()=>document.getElementById('input-capture').focus(),80);
+});
+</script>
+</body>
+</html>
